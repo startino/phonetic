@@ -1,0 +1,23 @@
+[
+	{"kind":"card","card":"intro","audio":"n_intro"},
+	{"kind":"card","card":"s1"},
+	{"kind":"scene","name":"consent","audio":"n_consent"},
+	{"kind":"clip","start_mark":"account_ready","end_mark":"calendar_page_connected","audio":"n_s1"},
+	{"kind":"card","card":"s2"},
+	{"kind":"clip","start_mark":"calendar_page_connected","end_mark":"booking_link_clicked","audio":"n_s2","start_shift":-1.8},
+	{"kind":"card","card":"s3"},
+	{"kind":"group","segs":[{"kind":"clip","start_mark":0.2,"end_mark":null,"src":"popup"}],"audio":"n_s3"},
+	{"kind":"card","card":"s4"},
+	{"kind":"scene","name":"payload","audio":"n_payload"},
+	{"kind":"card","card":"s5"},
+	{"kind":"scene","name":"match-gmail","audio":"n_match_gmail"},
+	{"kind":"scene","name":"match-company","audio":"n_match_company"},
+	{"kind":"scene","name":"match-none","audio":"n_match_none"},
+	{"kind":"card","card":"s6"},
+	{"kind":"clip","start_mark":"account_ready_2","end_mark":"billing_card","audio":"n_s6"},
+	{"kind":"card","card":"s7"},
+	{"kind":"clip","start_mark":"admin_page_ready","end_mark":"admin_billing","audio":"n_s7"},
+	{"kind":"card","card":"rules","audio":"n_rules"},
+	{"kind":"scene","name":"mechanism","audio":"n_mechanism"},
+	{"kind":"card","card":"outro","audio":"n_outro"}
+]

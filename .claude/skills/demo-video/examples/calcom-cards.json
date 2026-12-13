@@ -1,0 +1,52 @@
+[
+ {
+  "id": "intro",
+  "badge": "",
+  "html": "<div class='wrap'><div class='kicker'>New in GTM Bud</div><h1>Booked-call tracking with Cal.com<small>Each customer connects a free Cal.com account. GTM Bud creates their booking event, receives every booking, matches it to a campaign lead, and counts it.</small></h1><div class='row'><span class='chip'><span class='dot'></span>Live on gtmbud.com</span><span class='chip'><span class='dot ok'></span>Recorded on the real site</span><span class='chip'><span class='dot warn'></span>Test customer, made-up leads</span></div></div>"
+ },
+ {
+  "id": "s1",
+  "badge": "1 of 7",
+  "html": "<div class='wrap'><div class='kicker'>Step 1</div><h1>Connect<small>Continue with Cal.com sits next to the LinkedIn and Sales Navigator connections. Cal.com asks for consent once. Connecting is optional; the trial starts without it.</small></h1></div>"
+ },
+ {
+  "id": "s2",
+  "badge": "2 of 7",
+  "html": "<div class='wrap'><div class='kicker'>Step 2</div><h1>Your booking event<small>On connect, GTM Bud creates one event in the customer's Cal.com account: a 30 minute Intro call. The customer shares the link anywhere. Everything else is edited in Cal.com.</small></h1></div>"
+ },
+ {
+  "id": "s3",
+  "badge": "3 of 7",
+  "html": "<div class='wrap'><div class='kicker'>Step 3</div><h1>A lead books<small>The real public booking page for that event. Priya Natarajan, a made-up lead of this customer, picks a time, types her name and Gmail address, and confirms.</small></h1></div>"
+ },
+ {
+  "id": "s4",
+  "badge": "4 of 7",
+  "html": "<div class='wrap'><div class='kicker'>Step 4</div><h1>What comes back<small>The booking reaches GTM Bud as a signed webhook with the name, the email, and a hidden field called lead.</small></h1></div>"
+ },
+ {
+  "id": "s5",
+  "badge": "5 of 7",
+  "html": "<div class='wrap'><div class='kicker'>Step 5</div><h1>Matching in action<small>Three cases: a personal email, a company email, and a stranger. The same rules every time.</small></h1></div>"
+ },
+ {
+  "id": "s6",
+  "badge": "6 of 7",
+  "html": "<div class='wrap'><div class='kicker'>Step 6</div><h1>The count<small>The billing card shows Calls booked: 1 of 2. At two calls the trial pauses for admin review, with a manual extension when we want to keep it running.</small></h1></div>"
+ },
+ {
+  "id": "s7",
+  "badge": "7 of 7",
+  "html": "<div class='wrap'><div class='kicker'>Step 7</div><h1>Admin view<small>Admins see the same count per customer and can extend or pause the trial with a reason. Dean and Scott are excluded; the switch only applies to trials started after the offer date.</small></h1></div>"
+ },
+ {
+  "id": "rules",
+  "badge": "counting rules",
+  "html": "<div class='wrap'><div class='kicker'>What counts as a booked call</div><ol><li>A lead from the customer's campaign books on the customer's event.</li><li>No-shows and cancellations still count. The call was booked.</li><li>A rescheduled call counts once, however many times it moves.</li><li>A booking from someone who is not one of the customer's leads does not count.</li></ol></div>"
+ },
+ {
+  "id": "outro",
+  "badge": "",
+  "html": "<div class='wrap'><div class='kicker'>Shipped</div><h1>What is live, and what is next<small>Live: Connect with Cal.com, a ready-made booking event, bookings matched to leads by name and email, the two-call trial, the billing card and the admin controls. Behind an allow list of four accounts.</small></h1><div class='sub'>Next: open it to new customers, an admin view of unmatched bookings, and the post-trial balance and purchase flow from the pricing brief.</div></div>"
+ }
+]

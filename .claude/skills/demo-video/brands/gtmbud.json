@@ -1,0 +1,17 @@
+{
+	"name": "GTM Bud",
+	"logo": "web/static/logo-no-bg.png",
+	"font": "web/static/fonts/satoshi/satoshi-variable.woff2",
+	"fontFamily": "Satoshi",
+	"background": "linear-gradient(180deg,#0a0e1a 0%,#0f172a 100%)",
+	"surface": "#1a1f2e",
+	"border": "#2d3546",
+	"text": "#f8fafc",
+	"text2": "#e2e8f0",
+	"subtle": "#94a3b8",
+	"accent": "#60a5fa",
+	"accent2": "#4a90e2",
+	"ok": "#6ee7b7",
+	"warn": "#fcd34d",
+	"bad": "#fca5a5"
+}

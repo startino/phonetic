@@ -1,0 +1,58 @@
+[
+ {
+  "id": "n_intro",
+  "text": "This is booked-call tracking in GTM Bud, built on Cal.com. Every customer connects a free Cal.com account. GTM Bud creates their booking event, receives every booking, matches it to one of their campaign leads, and counts it. Everything here was recorded on the live site, with a test customer and made-up leads."
+ },
+ {
+  "id": "n_consent",
+  "text": "Cal.com asks the customer once. GTM Bud gets three permissions: create booking events, read bookings, and manage webhooks."
+ },
+ {
+  "id": "n_s1",
+  "text": "Step one, connect. In account settings, next to LinkedIn and Sales Navigator, the customer clicks Continue with Cal.com. This test customer already said yes, so it opens straight into the calendar page. Connecting is optional. The trial starts without it, and Tom helps customers connect during onboarding."
+ },
+ {
+  "id": "n_s2",
+  "text": "Step two, the booking event. The moment Cal.com connects, GTM Bud creates one event in the customer's own account: a thirty minute Intro call. The customer shares the booking link however they like, in a reply, in a signature, anywhere. The name, the description, availability and the video tool are edited in Cal.com, and Edit in Cal.com takes them straight there."
+ },
+ {
+  "id": "n_s3",
+  "text": "Step three, a lead books. This is the real public page for that event, in the customer's own Cal.com account. Our made-up lead, Priya Natarajan, picks a day, picks a time, types her name and her personal Gmail address, and confirms. Cal.com books it, and the booking goes straight to GTM Bud."
+ },
+ {
+  "id": "n_payload",
+  "text": "Every booking sends back the name the lead typed, their email, and a hidden field called lead. That field stays empty unless a link filled it, so today the match uses the name and the email."
+ },
+ {
+  "id": "n_match_gmail",
+  "text": "Matching in action. Case one, a personal email. We search the customer's leads by last name: one candidate, Natarajan. The first name matches too. Gmail says nothing about a company, so that check is skipped, but the address starts with priya. Match. Calls booked goes to one of two."
+ },
+ {
+  "id": "n_match_company",
+  "text": "Case two, a company email. Dave Skinner books with d dot skinner at n t s security dot com. Last name search, one candidate. First name matches. The domain matches his company, NTS Security Services, and the address is first initial plus last name. A strong match."
+ },
+ {
+  "id": "n_match_none",
+  "text": "Case three, a stranger. Mark Chen is not one of this customer's leads, so there is nothing to match. The booking is stored, but it does not count. Two leads with the same name and nothing else to tell them apart also stay unmatched. A person decides those."
+ },
+ {
+  "id": "n_s6",
+  "text": "Step four, the count. Back on the customer's account, the billing card now shows Calls booked, one of two. That is the real booking from a moment ago, matched to Priya by name and email. At two calls the trial pauses for admin review, with a manual extension when we want to keep it running."
+ },
+ {
+  "id": "n_s7",
+  "text": "Step five, the admin view. On the admin billing page, an admin searches for the customer and sees the same count, and can extend the trial with a reason or end an extension. Existing trials like Dean and Scott are untouched, because the switch only applies to trials started after the offer date."
+ },
+ {
+  "id": "n_rules",
+  "text": "What counts as a booked call. A call counts when a lead from the customer's campaign books it on the customer's event. No-shows and cancellations still count, because the call was booked. A rescheduled call counts once, however many times it moves. And a booking from someone who is not one of the customer's leads does not count at all. All of these were pushed through the live system and came out right."
+ },
+ {
+  "id": "n_mechanism",
+  "text": "For the engineers. One webhook per customer, with its own secret. Every event is verified, then read as created, rescheduled or cancelled. Matched in order: lead code, exact email, then name and email. One count per reschedule chain, kept per customer."
+ },
+ {
+  "id": "n_outro",
+  "text": "That is what is live. Connect with Cal.com, a ready-made booking event, bookings flowing in and matched to leads, the two-call trial, the billing card and the admin controls. Still behind an allow list of four accounts. Next: open it to new customers, an admin view of unmatched bookings, and the post-trial balance and purchase flow."
+ }
+]
