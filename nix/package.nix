@@ -19,7 +19,7 @@
 
 python312Packages.buildPythonApplication rec {
   pname = "phonetic";
-  version = "1.0.1";
+  version = "1.0.2";
 
   src = lib.cleanSource ../.;
   pyproject = true;
