@@ -3,6 +3,7 @@ import os
 import queue
 import sys
 import threading
+import time
 from typing import TYPE_CHECKING, Optional
 
 import numpy as np
@@ -73,7 +74,8 @@ class App:
         self._poll_count = 0  # message poll counter for heartbeat logging
         self._msg_count = 0  # total messages processed
         self._recording_profile_id = ""  # profile id of the in-flight recording
-        self._rec_generation = 0          # monotonic id; bumped per recording
+        self._rec_generation = 0
+        self._recording_started_at = self._last_silence_check = time.monotonic()
         self._silence: Optional["SilenceMonitor"] = None  # per-recording machine
 
     def run(self) -> None:
@@ -458,27 +460,26 @@ class App:
         print(f"Recording with profile {profile.name!r}... press its hotkey to stop.")
         try:
             self._rec.start()
+            self._recording_started_at = time.monotonic()
             _log(f"toggle_recording: recording started, device={self._rec.device} sr={self._rec.sample_rate}")
         except Exception as e:
             _log(f"toggle_recording: start FAILED: {e}")
             print(f"Audio input error: {e}", file=sys.stderr)
             self._notify(f"Audio input error: {e}", "critical")
             return
-        self._notify("Recording started", "low", persist=True)
-        if self._tray:
-            self._tray.set_state(True, self._recording_profile_id)
-        # Start the continuous silence monitor for THIS recording. A monotonic
-        # generation token tags every scheduled tick so a stale tick from a
-        # prior recording (esp. after a profile-switch, which keeps is_recording
-        # True across two takes) is a no-op. See ADR 0003.
+        # ADR 0003
         from .silence import SilenceMonitor
         self._rec_generation += 1
-        self._silence = SilenceMonitor()   # threshold/warn_secs from constants
+        self._silence = SilenceMonitor()
+        self._last_silence_check = self._recording_started_at
         generation = self._rec_generation
         _log(f"silence_monitor: started generation={generation} "
              f"poll={SILENCE_POLL_SECS}s warn={SILENCE_WARN_SECS}s "
              f"threshold={SILENCE_PEAK_THRESHOLD}")
         self._schedule_silence_tick(generation)
+        self._notify("Recording started", "low", persist=True)
+        if self._tray:
+            self._tray.set_state(True, self._recording_profile_id)
 
     def _stop_recording_and_transcribe(self, profile_id: str = "") -> None:
         """Stop the current recording and hand audio to the transcribe worker."""
@@ -558,15 +559,6 @@ class App:
             t.start()
 
     def _silence_tick(self, generation: int) -> None:
-        """One monitor tick: read the windowed level, feed the machine, warn once.
-
-        Inert (returns immediately, does NOT reschedule) when the recording this
-        tick belongs to is no longer current — stale generation, recorder gone,
-        or recording stopped. Otherwise reads the WINDOWED peak (not the latching
-        whole-buffer peek), feeds SILENCE_POLL_SECS as dt, and on the single
-        threshold-crossing emits ONE noticeable warning. Recording always
-        continues (warn-don't-abort). Reschedules itself while still recording.
-        """
         if (
             generation != self._rec_generation
             or self._rec is None
@@ -577,20 +569,20 @@ class App:
                  f"cur={self._rec_generation}) — no-op")
             return
         level = self._rec.peek_window_level()
-        should_warn = self._silence.feed(level, SILENCE_POLL_SECS)
+        now = time.monotonic()
+        elapsed = max(SILENCE_POLL_SECS, now - self._last_silence_check)
+        self._last_silence_check = now
+        should_warn = self._silence.feed(level, elapsed)
         _log(f"silence_tick: gen={generation} level={level:.6f} "
-             f"warn={should_warn}")
+             f"elapsed={now - self._recording_started_at:.3f}s warn={should_warn}")
         if should_warn:
-            _log("silence_tick: 5s continuous silence — warning "
+            _log(f"silence_tick: {SILENCE_WARN_SECS:g}s continuous silence — warning "
                  "(recording continues)")
             if sys.platform == "darwin":
                 msg = "No audio detected — check microphone permissions in System Settings"
             else:
                 msg = "No audio detected — check that your mic is not muted"
             print(msg, file=sys.stderr)
-            # NOTEWORTHY: urgency "normal", FRESH notification (NO replace) so it
-            # is not buried in the low-urgency "Recording started" bubble (the
-            # original invisibility bug, diagnosis 3b).
             self._notify(msg, "normal")
         self._schedule_silence_tick(generation)
 

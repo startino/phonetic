@@ -88,17 +88,7 @@ class Recorder:
         return peak
 
     def peek_window_level(self) -> float:
-        """Peak amplitude of ONLY the frames captured since the last call.
-
-        Unlike `peek_level` (a monotonic whole-buffer peak that latches high once
-        any frame is loud), this measures a moving WINDOW: it drains the queue
-        into `_frames` (so the final `stop()` keeps every sample — R5), then
-        returns `np.max(np.abs(...))` over just the NEW frames appended this call.
-        Returns 0.0 when no new frames arrived since the last call — a genuine
-        "this window was silent" signal, which is what the 5s-continuous-silence
-        detector needs. Frames are never dropped; only the measurement window
-        moves.
-        """
+        # ADR 0003
         if not self.is_recording:
             return 0.0
         while not self._q.empty():
