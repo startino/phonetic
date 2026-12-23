@@ -14,6 +14,8 @@ Please format it nicely, you know, paragraphs, proper punctuation, proper capita
 # unaffected.
 DEFAULT_MODEL = "mistralai/voxtral-small-24b-2507"
 
+REALTIME_ASR = "realtime:voxtral-mini-transcribe-realtime-3-1"
+
 MIN_DURATION_SECS = 0.5
 WARN_DURATION_SECS = 300
 

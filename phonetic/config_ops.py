@@ -46,7 +46,7 @@ from . import config as _config
 from .config import (
     Config,
     Profile,
-    _format_env,
+    _write_keys,
     _format_profiles_json,
     _format_settings_json,
     _load_profiles,
@@ -258,7 +258,7 @@ def remove_profile(name: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def set_api_key(api_key: str) -> Path:
+def set_api_key(api_key: str, *, mistral_api_key: Optional[str] = None) -> Path:
     """Write the OpenRouter API key to the resolved secrets file. Returns the path.
 
     Targets ``config_file_path()`` — the SAME .env the daemon loads (override
@@ -269,8 +269,20 @@ def set_api_key(api_key: str) -> Path:
     path = _config.config_file_path()
     log(f"config_ops: set_api_key -> {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_format_env(api_key.strip()), encoding="utf-8")
+    if mistral_api_key is None:
+        mistral_api_key = get_mistral_api_key()
+    _write_keys(path, api_key.strip(), mistral_api_key.strip())
     return path
+
+
+def get_mistral_api_key() -> str:
+    from dotenv import dotenv_values
+    path = secrets_path()
+    return (dotenv_values(path).get("MISTRAL_API_KEY") or "").strip() if path.is_file() else ""
+
+
+def set_mistral_api_key(key: str) -> Path:
+    return set_api_key(get_api_key(), mistral_api_key=key)
 
 
 def get_api_key() -> str:
@@ -340,6 +352,7 @@ def save_from_ui(
     channels: int,
     device: Optional[int],
     verbose: bool,
+    mistral_api_key: Optional[str] = None,
 ) -> Config:
     """Persist everything the settings window edits, then return the assembled
     in-memory Config for the app callback.
@@ -356,7 +369,7 @@ def save_from_ui(
     window) so the returned Config matches what the daemon would load.
     """
     log("config_ops: save_from_ui persisting secret + toggles + profiles")
-    set_api_key(api_key)
+    set_api_key(api_key, mistral_api_key=mistral_api_key)
     # Persist toggles. device + verbose are carried through unchanged from the
     # window's config; notify + auto_start are the window's checkboxes.
     settings = _load_settings()
@@ -393,6 +406,7 @@ def assemble_config(
     persisted values when not supplied.
     """
     return Config(
+        mistral_api_key=get_mistral_api_key(),
         openrouter_api_key=get_api_key() if api_key is None else api_key,
         sample_rate=sample_rate,
         channels=channels,

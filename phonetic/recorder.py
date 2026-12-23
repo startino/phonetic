@@ -1,6 +1,6 @@
 import queue
 import sys
-from typing import Optional
+from typing import Callable, Optional
 
 import numpy as np
 import sounddevice as sd
@@ -15,19 +15,23 @@ class Recorder:
         self._stream: Optional[sd.InputStream] = None
         self._frames: list[np.ndarray] = []
         self.is_recording = False
+        self._feed = None
         self._cb_logged = False
         self._peeked_frames = 0  # index into _frames already measured by peek_window_level
 
     def _callback(self, indata, frames, time_info, status):
         if status:
             print(status, file=sys.stderr)
-        self._q.put(indata.copy())
+        frame = indata.copy()
+        self._q.put(frame)
+        if self._feed is not None:
+            self._feed(frame)
         if not self._cb_logged:
             print(f"[recorder] first callback: frames={frames}, shape={indata.shape}, "
                   f"qsize={self._q.qsize()}")
             self._cb_logged = True
 
-    def start(self) -> None:
+    def start(self, on_open: Optional[Callable[[int], Callable[[np.ndarray], None]]] = None) -> None:
         if self.is_recording:
             return
         self._frames.clear()
@@ -36,27 +40,25 @@ class Recorder:
         self._cb_logged = False
         try:
             self._stream = sd.InputStream(
-                device=self.device,
-                channels=self.channels,
-                dtype="float32",
-                callback=self._callback,
+                device=self.device, channels=self.channels, dtype="float32", callback=self._callback
             )
-            self._stream.start()
         except Exception as e:
-            if self.device is not None:
-                print(f"[recorder] device {self.device} failed: {e}, "
-                      f"retrying with system default", file=sys.stderr)
-                self.device = None
-                self._stream = sd.InputStream(
-                    channels=self.channels,
-                    dtype="float32",
-                    callback=self._callback,
-                )
-                self._stream.start()
-            else:
+            if self.device is None:
                 raise
-        # Use the stream's actual sample rate (auto-detected from device)
-        self.sample_rate = int(self._stream.samplerate)
+            print(f"[recorder] device {self.device} failed: {e}, retrying with system default", file=sys.stderr)
+            self.device = None
+            self._stream = sd.InputStream(
+                channels=self.channels, dtype="float32", callback=self._callback
+            )
+        try:
+            self.sample_rate = int(self._stream.samplerate)
+            self._feed = on_open(self.sample_rate) if on_open else None
+            self._stream.start()
+        except Exception:
+            self._stream.close()
+            self._stream = None
+            self._feed = None
+            raise
         self.is_recording = True
 
     def peek_level(self) -> float:
@@ -116,6 +118,7 @@ class Recorder:
         self._stream.stop()
         self._stream.close()
         self._stream = None
+        self._feed = None
         self.is_recording = False
         while not self._q.empty():
             try:

@@ -226,6 +226,11 @@ def _build_parser() -> "argparse.ArgumentParser":
         "set-key", help="Set the OpenRouter API key in the resolved .env.")
     p_key.add_argument("api_key", help="The OpenRouter API key to store.")
 
+    config_sub.add_parser(
+        "set-mistral-key",
+        help="Prompt for and store the Mistral API key used by realtime profiles.",
+    )
+
     p_toggle = config_sub.add_parser(
         "set", help="Set a settings.json toggle (notify/verbose/auto_start).")
     p_toggle.add_argument("toggle", choices=["notify", "verbose", "auto_start"],
@@ -255,9 +260,15 @@ def _add_profile_field_args(p: "argparse.ArgumentParser") -> None:
     p.add_argument("--hotkey", help="Hotkey, e.g. '<ctrl>+<alt>+r'.")
     p.add_argument("--model", help="Single-call / fallback-format model id.")
     p.add_argument("--asr-model", dest="asr_model",
-                   help="ASR-only model for the two-stage path (optional).")
+                   help="ASR model id. The --pipeline option supplies the normal choice.")
     p.add_argument("--format-model", dest="format_model",
                    help="Formatting model for the two-stage path (optional).")
+    p.add_argument(
+        "--pipeline",
+        choices=["batch", "batch-rewrite", "realtime", "realtime-rewrite"],
+        help="Processing path. realtime returns raw text. realtime-rewrite runs "
+             "the transcript through --format-model.",
+    )
     p.add_argument("--system-prompt", dest="system_prompt",
                    help="System prompt shaping this profile's output.")
 
@@ -277,12 +288,13 @@ def _run_config_command(args) -> int:
     import phonetic.config_ops as ops
 
     if sub == "add-profile":
+        asr_model, format_model = _profile_pipeline_fields(args)
         stored = ops.add_profile(
             name=args.name,
             hotkey=args.hotkey or "",
             model=args.model or "",
-            asr_model=args.asr_model or "",
-            format_model=args.format_model or "",
+            asr_model=asr_model,
+            format_model=format_model,
             system_prompt=args.system_prompt or "",
         )
         print(f"Added profile {stored.name!r}"
@@ -298,6 +310,10 @@ def _run_config_command(args) -> int:
             val = getattr(args, key, None)
             if val is not None:
                 fields[key] = val
+        if args.pipeline is not None:
+            asr_model, format_model = _profile_pipeline_fields(args)
+            fields["asr_model"] = asr_model
+            fields["format_model"] = format_model
         if not fields:
             print("Nothing to edit -- pass at least one field "
                   "(--hotkey/--model/--name/...).", file=sys.stderr)
@@ -339,6 +355,16 @@ def _run_config_command(args) -> int:
         print(f"Wrote OpenRouter API key to {path}")
         return 0
 
+    if sub == "set-mistral-key":
+        import getpass
+        key = getpass.getpass("Mistral API key: ").strip()
+        if not key:
+            print("Mistral API key cannot be empty.", file=sys.stderr)
+            return 1
+        path = ops.set_mistral_api_key(key)
+        print(f"Wrote Mistral API key to {path}")
+        return 0
+
     if sub == "set":
         ops.set_toggle(args.toggle, args.value == "on")
         print(f"Set {args.toggle} = {args.value}")
@@ -346,6 +372,27 @@ def _run_config_command(args) -> int:
 
     print(f"Unknown config subcommand: {sub}", file=sys.stderr)
     return 2
+
+
+def _profile_pipeline_fields(args) -> tuple[str, str]:
+    from .constants import REALTIME_ASR
+
+    pipeline = getattr(args, "pipeline", None)
+    if pipeline is None:
+        return args.asr_model or "", args.format_model or ""
+    if pipeline == "batch":
+        return "", ""
+    if pipeline == "batch-rewrite":
+        return (
+            args.asr_model or "nvidia/parakeet-tdt-0.6b-v3",
+            args.format_model or "mistralai/mistral-small-3.2-24b-instruct",
+        )
+    if pipeline == "realtime":
+        return REALTIME_ASR, "raw"
+    return (
+        REALTIME_ASR,
+        args.format_model or "mistralai/mistral-small-3.2-24b-instruct",
+    )
 
 
 def _get_version() -> str:

@@ -22,7 +22,7 @@ from .constants import (
 from .hotkeys import HotkeyManager
 from .notifications import notify
 from .recorder import Recorder
-from .transcribe import transcribe
+from .transcribe import format_transcript, transcribe
 # NOTE: do NOT import any UI module (tkinter, customtkinter, .tray, .ui.settings)
 # at module top. This module is the daemon TRUNK — `phonetic`'s core path imports
 # it with the entire UI surface absent (see tests/test_areliant.py, which
@@ -73,7 +73,10 @@ class App:
         self._settings_win = None  # SettingsWindow ref for hotkey routing
         self._poll_count = 0  # message poll counter for heartbeat logging
         self._msg_count = 0  # total messages processed
-        self._recording_profile_id = ""  # profile id of the in-flight recording
+        self._recording_profile_id = ""
+        self._take_profile: Optional[Profile] = None
+        self._live = None
+        self._stopped_at = None
         self._rec_generation = 0
         self._recording_started_at = self._last_silence_check = time.monotonic()
         self._silence: Optional["SilenceMonitor"] = None  # per-recording machine
@@ -454,15 +457,35 @@ class App:
             self._notify("Trigger points at a profile that no longer exists — "
                          "not recording", "critical")
             return
+        streaming = profile.asr_model.startswith("realtime:")
+        if streaming and not self._cfg.mistral_api_key:
+            self._notify("Live dictation needs a Mistral API key in Settings", "critical")
+            return
+
+        def open_live(rate: int):
+            from .realtime import RealtimeSession
+            model = profile.asr_model.removeprefix("realtime:")
+            self._live = RealtimeSession(model, self._cfg.mistral_api_key, rate)
+            return self._live.feed
+
+        self._take_profile = dataclasses.replace(profile)
         self._recording_profile_id = profile.id
         _log(f"toggle_recording: starting recording for profile_id={self._recording_profile_id!r} "
              f"name={profile.name!r}")
         print(f"Recording with profile {profile.name!r}... press its hotkey to stop.")
         try:
-            self._rec.start()
+            if streaming:
+                self._rec.start(open_live)
+            else:
+                self._rec.start()
             self._recording_started_at = time.monotonic()
             _log(f"toggle_recording: recording started, device={self._rec.device} sr={self._rec.sample_rate}")
         except Exception as e:
+            if self._live:
+                self._live.cancel()
+                self._live = None
+            self._take_profile = None
+            self._recording_profile_id = ""
             _log(f"toggle_recording: start FAILED: {e}")
             print(f"Audio input error: {e}", file=sys.stderr)
             self._notify(f"Audio input error: {e}", "critical")
@@ -477,7 +500,7 @@ class App:
              f"poll={SILENCE_POLL_SECS}s warn={SILENCE_WARN_SECS}s "
              f"threshold={SILENCE_PEAK_THRESHOLD}")
         self._schedule_silence_tick(generation)
-        self._notify("Recording started", "low", persist=True)
+        self._notify("Streaming to Mistral" if streaming else "Recording started", "low", persist=True)
         if self._tray:
             self._tray.set_state(True, self._recording_profile_id)
 
@@ -488,7 +511,16 @@ class App:
         # so it cannot warn into the next recording (profile-switch path).
         self._rec_generation += 1
         self._silence = None
-        audio = self._rec.stop()
+        stopped_at = time.monotonic()
+        live, self._live = self._live, None
+        profile, self._take_profile = self._take_profile, None
+        try:
+            audio = self._rec.stop()
+        except Exception:
+            if live:
+                live.cancel()
+            raise
+        _log(f"capture stopped: drain_ms={(time.monotonic()-stopped_at)*1000:.0f}")
         _log(f"toggle_recording: stopped, audio shape={audio.shape}, size={audio.size} "
              f"profile_id={profile_id!r}")
         self._recording_profile_id = ""
@@ -496,6 +528,8 @@ class App:
             self._tray.set_state(False)
         self._notify("Transcribing...", "low", persist=True, replace=True)
 
+        if live and audio.shape[0] < MIN_DURATION_SECS * self._rec.sample_rate:
+            live.cancel()
         if audio.size == 0:
             _log("toggle_recording: no audio captured (size=0)")
             print("No audio captured.")
@@ -520,16 +554,17 @@ class App:
             print(f"Recording too short ({duration:.1f}s), skipping.")
             self._notify("Recording too short", "low", replace=True)
             return
-        if duration > WARN_DURATION_SECS:
+        if not live and duration > WARN_DURATION_SECS:
             print(f"Warning: long recording ({duration:.0f}s), upload may be slow.", file=sys.stderr)
 
         with self._processing_lock:
             self._processing = True
+            self._stopped_at = stopped_at
         # Run transcription in a worker thread
         sample_rate = self._rec.sample_rate
         thread = threading.Thread(
             target=self._transcribe_worker,
-            args=(audio, sample_rate, profile_id),
+            args=(audio, sample_rate, profile_id, profile, live),
             daemon=True,
         )
         thread.start()
@@ -586,7 +621,10 @@ class App:
             self._notify(msg, "normal")
         self._schedule_silence_tick(generation)
 
-    def _transcribe_worker(self, audio: np.ndarray, sample_rate: int, profile_id: str) -> None:
+    def _transcribe_worker(
+        self, audio: np.ndarray, sample_rate: int, profile_id: str,
+        take_profile: Optional[Profile] = None, live=None,
+    ) -> None:
         """Run transcription in a background thread and post result back.
 
         Builds the transcribe config entirely from the active profile — model,
@@ -595,7 +633,7 @@ class App:
         """
         from .constants import DEFAULT_MODEL, DEFAULT_SYSTEM_PROMPT
         try:
-            profile = self._resolve_profile(profile_id)
+            profile = take_profile or self._resolve_profile(profile_id)
             model = profile.model or DEFAULT_MODEL
             _log(f"transcribe_worker: profile id={profile.id!r} name={profile.name!r} "
                  f"model={model!r} asr={profile.asr_model!r} format={profile.format_model!r}")
@@ -606,7 +644,14 @@ class App:
                 format_model=profile.format_model or model,
                 system_prompt=profile.system_prompt or DEFAULT_SYSTEM_PROMPT,
             )
-            text = transcribe(cfg, audio, sample_rate).strip()
+            started = time.monotonic()
+            if live:
+                raw = live.finish()
+                _log(f"live: final_ms={(time.monotonic()-started)*1000:.0f} chars={len(raw)}")
+                text = format_transcript(cfg, raw).strip()
+            else:
+                text = transcribe(cfg, audio, sample_rate).strip()
+            _log(f"transcription: elapsed_ms={(time.monotonic()-started)*1000:.0f} chars={len(text)}")
             self._msg_queue.put(("transcription_done", text))
         except Exception as e:
             self._msg_queue.put(("transcription_error", str(e)))
@@ -617,6 +662,8 @@ class App:
         if text:
             try:
                 copy_to_clipboard(text)
+                if self._stopped_at is not None:
+                    _log(f"clipboard: stop_to_copy_ms={(time.monotonic()-self._stopped_at)*1000:.0f}")
                 print("Transcription copied to clipboard.")
                 preview = text if len(text) <= 120 else text[:117] + "..."
                 self._notify(f"\u201c{preview}\u201d", replace=True)
@@ -805,6 +852,9 @@ class App:
     def _shutdown(self) -> None:
         if self._rec and self._rec.is_recording:
             self._rec.stop()
+        if self._live:
+            self._live.cancel()
+            self._live = None
         if self._hotkeys:
             self._hotkeys.stop()
         if self._control:

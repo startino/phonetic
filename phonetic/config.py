@@ -97,6 +97,8 @@ class Config:
     format_model: str = ""
     system_prompt: str = ""
 
+    mistral_api_key: str = field(default="", repr=False)
+
     # Fields that are auto-detected and never persisted.
     _AUTO_FIELDS: ClassVar[set[str]] = {"sample_rate", "channels"}
 
@@ -394,6 +396,7 @@ def load_config(require_key: bool = True) -> Optional[Config]:
 
     cfg = Config(
         openrouter_api_key=api_key,
+        mistral_api_key=os.getenv("MISTRAL_API_KEY", "").strip(),
         sample_rate=sample_rate,
         channels=channels,
         device=device,
@@ -410,7 +413,7 @@ def load_config(require_key: bool = True) -> Optional[Config]:
 # ---------------------------------------------------------------------------
 
 
-def _format_env(api_key: str) -> str:
+def _format_env(api_key: str, mistral_api_key: str = "") -> str:
     """Format the secrets-only .env file."""
     escaped = api_key.replace("\\", "\\\\").replace('"', '\\"')
     return f"""\
@@ -420,7 +423,14 @@ def _format_env(api_key: str) -> str:
 
 # Required: OpenRouter API key (https://openrouter.ai/settings/keys)
 OPENROUTER_API_KEY="{escaped}"
+MISTRAL_API_KEY={json.dumps(mistral_api_key)}
 """
+
+
+def _write_keys(path: Path, api_key: str, mistral_api_key: str) -> None:
+    path.touch(mode=0o600, exist_ok=True)
+    path.chmod(0o600)
+    path.write_text(_format_env(api_key, mistral_api_key), encoding="utf-8")
 
 
 def _format_settings_json(settings: dict) -> str:
@@ -461,7 +471,7 @@ def save_config(cfg: Config) -> Path:
     cfg_dir.mkdir(parents=True, exist_ok=True)
 
     env_path = _env_path()
-    env_path.write_text(_format_env(cfg.openrouter_api_key), encoding="utf-8")
+    _write_keys(env_path, cfg.openrouter_api_key, cfg.mistral_api_key)
 
     _settings_path().write_text(
         _format_settings_json({
@@ -538,12 +548,12 @@ _PROFILES_HELP_FIELDS = {
     "asr_model": (
         "OPTIONAL. When set, transcription is two-stage: this model does "
         "speech-to-text only (e.g. 'nvidia/parakeet-tdt-0.6b-v3'), then "
-        "format_model rewrites it. Leave EMPTY to use the single-call 'model'."
+        "format_model rewrites it. Use realtime:voxtral-mini-transcribe-realtime-3-1 to stream to Mistral. Leave empty for one call."
     ),
     "format_model": (
         "Model that formats/cleans the two-stage transcript (punctuation, "
         "paragraphs, filler removal). When empty, falls back to this profile's "
-        "'model'. Only used when asr_model is set."
+        "'model'. Use raw to skip formatting. Only used when asr_model is set."
     ),
     "system_prompt": (
         "Instruction that shapes the output for this profile — e.g. "
@@ -601,6 +611,8 @@ def _format_example_env(version: str) -> str:
 
 # Required: OpenRouter API key (https://openrouter.ai/settings/keys)
 OPENROUTER_API_KEY=sk-or-v1-...
+# Optional for realtime profiles
+MISTRAL_API_KEY=
 """
 
 

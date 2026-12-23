@@ -9,7 +9,7 @@ import uuid
 
 from ..config import Config, Profile
 from .. import config_ops
-from ..constants import DEFAULT_MODEL, DEFAULT_SYSTEM_PROMPT
+from ..constants import DEFAULT_MODEL, DEFAULT_SYSTEM_PROMPT, REALTIME_ASR
 
 
 class SettingsWindow(ctk.CTkToplevel):
@@ -38,7 +38,7 @@ class SettingsWindow(ctk.CTkToplevel):
         self._selected_index: int = 0
 
         self.title("Phonetic — First Run Setup" if first_run else "Phonetic — Settings")
-        self.geometry("520x680" if not first_run else "500x580")
+        self.geometry("520x790" if not first_run else "500x650")
         self.resizable(False, True)
         self.protocol("WM_DELETE_WINDOW", self._on_cancel)
 
@@ -65,29 +65,51 @@ class SettingsWindow(ctk.CTkToplevel):
     def _build_ui(self) -> None:
         pad = {"padx": 16, "pady": (4, 4)}
 
+        self._body = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        self._body.pack(fill="both", expand=True)
+
         if self._first_run:
             header = ctk.CTkLabel(
-                self, text="Welcome to Phonetic",
+                self._body, text="Welcome to Phonetic",
                 font=ctk.CTkFont(size=18, weight="bold"),
             )
             header.pack(pady=(16, 4))
             sub = ctk.CTkLabel(
-                self,
+                self._body,
                 text="Enter your OpenRouter API key to get started.",
                 font=ctk.CTkFont(size=13),
             )
             sub.pack(pady=(0, 12))
 
         # API Key
-        ctk.CTkLabel(self, text="OpenRouter API Key", anchor="w").pack(fill="x", **pad)
+        ctk.CTkLabel(self._body, text="OpenRouter API Key", anchor="w").pack(fill="x", **pad)
         self._api_key_var = ctk.StringVar(value=self._config.openrouter_api_key if self._config else "")
-        key_frame = ctk.CTkFrame(self, fg_color="transparent")
+        key_frame = ctk.CTkFrame(self._body, fg_color="transparent")
         key_frame.pack(fill="x", padx=16, pady=(0, 4))
         self._api_key_entry = ctk.CTkEntry(key_frame, textvariable=self._api_key_var, show="*", width=380)
         self._api_key_entry.pack(side="left", fill="x", expand=True)
         self._show_key = False
         self._toggle_btn = ctk.CTkButton(key_frame, text="Show", width=60, command=self._toggle_key_visibility)
         self._toggle_btn.pack(side="right", padx=(8, 0))
+
+        ctk.CTkLabel(
+            self._body, text="Mistral API Key (for realtime profiles)", anchor="w",
+        ).pack(fill="x", **pad)
+        self._mistral_key_var = ctk.StringVar(
+            value=getattr(self._config, "mistral_api_key", "") if self._config else ""
+        )
+        mistral_key_frame = ctk.CTkFrame(self._body, fg_color="transparent")
+        mistral_key_frame.pack(fill="x", padx=16, pady=(0, 4))
+        self._mistral_key_entry = ctk.CTkEntry(
+            mistral_key_frame, textvariable=self._mistral_key_var, show="*", width=380,
+        )
+        self._mistral_key_entry.pack(side="left", fill="x", expand=True)
+        self._show_mistral_key = False
+        self._mistral_toggle_btn = ctk.CTkButton(
+            mistral_key_frame, text="Show", width=60,
+            command=self._toggle_mistral_key_visibility,
+        )
+        self._mistral_toggle_btn.pack(side="right", padx=(8, 0))
 
         default_hotkey = "<cmd>+<shift>+r" if sys.platform == "darwin" else "<ctrl>+<alt>+r"
         self._recording = False
@@ -96,24 +118,24 @@ class SettingsWindow(ctk.CTkToplevel):
         if self._first_run:
             # Simple first-run: one model + one hotkey. The default profile is
             # synthesized from these on save.
-            ctk.CTkLabel(self, text="Model", anchor="w").pack(fill="x", **pad)
+            ctk.CTkLabel(self._body, text="Model", anchor="w").pack(fill="x", **pad)
             self._model_var = ctk.StringVar(
                 value=self._config.model if self._config else DEFAULT_MODEL
             )
-            ctk.CTkEntry(self, textvariable=self._model_var).pack(fill="x", padx=16, pady=(0, 4))
+            ctk.CTkEntry(self._body, textvariable=self._model_var).pack(fill="x", padx=16, pady=(0, 4))
 
-            ctk.CTkLabel(self, text="Hotkey", anchor="w").pack(fill="x", **pad)
+            ctk.CTkLabel(self._body, text="Hotkey", anchor="w").pack(fill="x", **pad)
             self._hotkey_var = ctk.StringVar(
                 value=self._config.hotkey if self._config else default_hotkey
             )
-            hotkey_frame = ctk.CTkFrame(self, fg_color="transparent")
+            hotkey_frame = ctk.CTkFrame(self._body, fg_color="transparent")
             hotkey_frame.pack(fill="x", padx=16, pady=(0, 4))
             self._hotkey_entry = ctk.CTkEntry(hotkey_frame, textvariable=self._hotkey_var)
             self._hotkey_entry.pack(side="left", fill="x", expand=True)
             self._record_btn = ctk.CTkButton(hotkey_frame, text="Record", width=80, command=self._toggle_hotkey_record)
             self._record_btn.pack(side="right", padx=(8, 0))
             self._hotkey_status = ctk.CTkLabel(
-                self,
+                self._body,
                 text="Press your hotkey anywhere to verify it works",
                 font=ctk.CTkFont(size=12),
                 text_color=("gray40", "gray60"),
@@ -132,13 +154,13 @@ class SettingsWindow(ctk.CTkToplevel):
 
         # Notifications
         self._notify_var = ctk.BooleanVar(value=self._config.notify if self._config else True)
-        ctk.CTkCheckBox(self, text="Enable notifications", variable=self._notify_var).pack(
+        ctk.CTkCheckBox(self._body, text="Enable notifications", variable=self._notify_var).pack(
             anchor="w", padx=16, pady=(8, 4)
         )
 
         # Auto-start
         self._autostart_var = ctk.BooleanVar(value=self._config.auto_start if self._config else self._first_run)
-        ctk.CTkCheckBox(self, text="Start at login", variable=self._autostart_var).pack(
+        ctk.CTkCheckBox(self._body, text="Start at login", variable=self._autostart_var).pack(
             anchor="w", padx=16, pady=(4, 8)
         )
 
@@ -162,7 +184,7 @@ class SettingsWindow(ctk.CTkToplevel):
         Every profile gets its OWN command — no default, full per-profile parity
         with X11/macOS.
         """
-        frame = ctk.CTkFrame(self)
+        frame = ctk.CTkFrame(self._body)
         frame.pack(fill="x", padx=16, pady=(4, 4))
 
         ctk.CTkLabel(
@@ -213,6 +235,13 @@ class SettingsWindow(ctk.CTkToplevel):
         self._api_key_entry.configure(show="" if self._show_key else "*")
         self._toggle_btn.configure(text="Hide" if self._show_key else "Show")
 
+    def _toggle_mistral_key_visibility(self) -> None:
+        self._show_mistral_key = not self._show_mistral_key
+        self._mistral_key_entry.configure(show="" if self._show_mistral_key else "*")
+        self._mistral_toggle_btn.configure(
+            text="Hide" if self._show_mistral_key else "Show"
+        )
+
     # -- Profile management (settings mode only) ---------------------------
 
     def _current_hotkey_value(self) -> str:
@@ -224,16 +253,16 @@ class SettingsWindow(ctk.CTkToplevel):
     def _build_profiles_section(self, pad: dict, default_hotkey: str) -> None:
         """Build the per-keybind profile manager: list + editor panel."""
         ctk.CTkLabel(
-            self, text="Profiles",
+            self._body, text="Profiles",
             font=ctk.CTkFont(size=14, weight="bold"), anchor="w",
         ).pack(fill="x", **pad)
 
         # Scrollable list of profiles.
-        self._profile_list = ctk.CTkScrollableFrame(self, height=90)
+        self._profile_list = ctk.CTkFrame(self._body)
         self._profile_list.pack(fill="x", padx=16, pady=(0, 4))
 
         # Add / Delete buttons.
-        list_btns = ctk.CTkFrame(self, fg_color="transparent")
+        list_btns = ctk.CTkFrame(self._body, fg_color="transparent")
         list_btns.pack(fill="x", padx=16, pady=(0, 4))
         ctk.CTkButton(list_btns, text="Add Profile", width=110, command=self._add_profile).pack(side="left")
         self._delete_btn = ctk.CTkButton(
@@ -242,7 +271,7 @@ class SettingsWindow(ctk.CTkToplevel):
         self._delete_btn.pack(side="left", padx=(8, 0))
 
         # Editor panel for the selected profile.
-        editor = ctk.CTkFrame(self)
+        editor = ctk.CTkFrame(self._body)
         editor.pack(fill="x", padx=16, pady=(4, 4))
 
         ctk.CTkLabel(editor, text="Name", anchor="w").pack(fill="x", padx=12, pady=(8, 0))
@@ -265,6 +294,23 @@ class SettingsWindow(ctk.CTkToplevel):
             font=ctk.CTkFont(size=12), text_color=("gray40", "gray60"), anchor="w",
         )
         self._hotkey_status.pack(fill="x", padx=12, pady=(0, 4))
+
+        ctk.CTkLabel(editor, text="Pipeline", anchor="w").pack(
+            fill="x", padx=12, pady=(4, 0)
+        )
+        self._pipeline_var = ctk.StringVar(value="Batch · one model")
+        self._pipeline_menu = ctk.CTkOptionMenu(
+            editor,
+            variable=self._pipeline_var,
+            values=[
+                "Batch · one model",
+                "Batch · transcribe then rewrite",
+                "Realtime · raw transcript",
+                "Realtime · transcribe then rewrite",
+            ],
+            command=self._on_pipeline_selected,
+        )
+        self._pipeline_menu.pack(fill="x", padx=12, pady=(0, 4))
 
         ctk.CTkLabel(editor, text="Model", anchor="w").pack(fill="x", padx=12, pady=(4, 0))
         self._model_var = ctk.StringVar()
@@ -318,7 +364,7 @@ class SettingsWindow(ctk.CTkToplevel):
             child.destroy()
         for idx, p in enumerate(self._profiles):
             selected = idx == self._selected_index
-            summary = p.asr_model or "single-call"
+            summary = self._pipeline_label(p.asr_model, p.format_model)
             label = f"{p.name or '(unnamed)'}  \u00b7  {p.hotkey or '(no hotkey)'}  \u00b7  {summary}"
             row = ctk.CTkButton(
                 self._profile_list, text=label, anchor="w",
@@ -350,9 +396,40 @@ class SettingsWindow(ctk.CTkToplevel):
         self._model_var.set(p.model)
         self._asr_var.set(p.asr_model)
         self._format_var.set(p.format_model)
+        self._pipeline_var.set(self._pipeline_label(p.asr_model, p.format_model))
         self._prompt_text.delete("1.0", "end")
         self._prompt_text.insert("1.0", p.system_prompt)
         self._editor_loading = False
+
+    @staticmethod
+    def _pipeline_label(asr_model: str, format_model: str) -> str:
+        if asr_model.startswith("realtime:"):
+            return (
+                "Realtime · raw transcript"
+                if format_model == "raw"
+                else "Realtime · transcribe then rewrite"
+            )
+        if asr_model:
+            return "Batch · transcribe then rewrite"
+        return "Batch · one model"
+
+    def _on_pipeline_selected(self, selection: str) -> None:
+        if getattr(self, "_editor_loading", False):
+            return
+        if selection.startswith("Realtime"):
+            self._asr_var.set(REALTIME_ASR)
+            if selection.endswith("raw transcript"):
+                self._format_var.set("raw")
+            elif self._format_var.get().strip() in ("", "raw"):
+                self._format_var.set("mistralai/mistral-small-3.2-24b-instruct")
+        elif selection == "Batch · one model":
+            self._asr_var.set("")
+            self._format_var.set("")
+        else:
+            if not self._asr_var.get().strip() or self._asr_var.get().startswith("realtime:"):
+                self._asr_var.set("nvidia/parakeet-tdt-0.6b-v3")
+            if self._format_var.get().strip() in ("", "raw"):
+                self._format_var.set("mistralai/mistral-small-3.2-24b-instruct")
 
     def _commit_editor_to_profile(self) -> None:
         """Flush the editor widgets into the selected profile object."""
@@ -372,7 +449,9 @@ class SettingsWindow(ctk.CTkToplevel):
         if not (0 <= self._selected_index < len(self._profiles)):
             return
         setattr(self._profiles[self._selected_index], field_name, value.strip())
-        if field_name in ("name", "hotkey", "asr_model"):
+        if field_name in ("asr_model", "format_model"):
+            self._pipeline_var.set(self._pipeline_label(self._asr_var.get(), self._format_var.get()))
+        if field_name in ("name", "hotkey", "asr_model", "format_model"):
             self._refresh_profile_list()
 
     def _on_prompt_edit(self) -> None:
@@ -413,6 +492,7 @@ class SettingsWindow(ctk.CTkToplevel):
         self._model_var.set("")
         self._asr_var.set("")
         self._format_var.set("")
+        self._pipeline_var.set("Batch · one model")
         self._prompt_text.delete("1.0", "end")
         self._editor_loading = False
 
@@ -588,7 +668,6 @@ class SettingsWindow(ctk.CTkToplevel):
                             parent=self,
                         )
                         return
-
         # Persist through the single writer (config_ops). The window assembles no
         # Config and calls no save_config — all config logic (the secret/toggle/
         # profile writes, the path asymmetry, the name-is-identity healing) lives
@@ -596,6 +675,7 @@ class SettingsWindow(ctk.CTkToplevel):
         # callback (audio fields carried through from the window's config).
         new_cfg = config_ops.save_from_ui(
             api_key=api_key,
+            mistral_api_key=self._mistral_key_var.get().strip(),
             notify=self._notify_var.get(),
             auto_start=self._autostart_var.get(),
             profiles=profiles,

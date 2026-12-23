@@ -1,6 +1,6 @@
 # phonetic
 
-Hotkey-based speech-to-text using a multimodal LLM via OpenRouter. Press a keybind to record, press again to stop — transcription is copied to your clipboard.
+Hotkey-based speech-to-text with OpenRouter and optional Mistral streaming. Press a keybind to record, press again to stop — transcription is copied to your clipboard.
 
 By default, audio is sent to a single multimodal model (`mistralai/voxtral-small-24b-2507`) that handles both transcription and formatting (punctuation, paragraphs, filler removal) in one step. You can optionally split this into a **two-stage pipeline** — a cheap dedicated ASR model for transcription, then a separate formatting model — and configure **per-keybind profiles** so different hotkeys use different models and prompts (see below).
 
@@ -70,7 +70,7 @@ Each profile has six fields:
 
 Config is split across three files in the config directory, each with an embedded `_fields` documentation block and a regenerated `*.example` sibling you can copy from:
 
-- **`.env`** — your OpenRouter API key (secret), and nothing else.
+- **`.env`** — your OpenRouter key and optional Mistral key.
 - **`settings.json`** — app toggles: `notify`, `verbose`, `auto_start`, `device`.
 - **`profiles.json`** — your profiles (each with its own model + hotkey).
 
@@ -118,6 +118,35 @@ phonetic doctor        # read-only health report: mic / hotkey backend / clipboa
 `phonetic doctor` is honest about the daemon: it probes the live control-FIFO reader (not mere file presence), so it reports *running* only when a daemon is actually listening. Restart Phonetic after CLI changes for them to take effect (or they apply on next launch).
 
 `phonetic config path` prints **both** resolved targets, because the files resolve differently: the secret `.env` honors the override chain (`PHONETIC_CONFIG` → a `.env` in the current directory → the platform dir), while `settings.json` and `profiles.json` always live in the platform config dir. This mirrors exactly what the daemon reads.
+
+### Switch between live and batch dictation
+
+Choose a pipeline in Settings for each profile. The clipboard receives the final text when you stop.
+Keep your OpenRouter key configured. Live profiles also need a direct Mistral key.
+
+| Pipeline | When audio leaves your device | Output |
+| --- | --- | --- |
+| `batch` | After stop, to OpenRouter | One audio model follows your prompt |
+| `batch-rewrite` | After stop, to OpenRouter | Speech recognition followed by a text model |
+| `realtime` | During recording, to Mistral | Plain Voxtral transcript without the prompt |
+| `realtime-rewrite` | During recording, to Mistral | OpenRouter edits the final text with your prompt |
+
+Even a short discarded live recording can send audio. A failed live session reports an error without uploading the clip again.
+The current live model is [Voxtral Mini Transcribe Realtime 3.1](https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family).
+
+```bash
+phonetic config set-mistral-key
+phonetic config add-profile Plain --pipeline realtime
+phonetic config add-profile Clean --pipeline realtime-rewrite \
+    --format-model mistralai/mistral-small-2603 \
+    --system-prompt "Remove false starts. Lightly rephrase in my voice. Return only the dictation."
+phonetic config edit Clean --pipeline batch --model qwen/qwen3.8-omni-flash
+```
+
+Restart the daemon after CLI changes. Run `phonetic --trigger Plain` twice to start and stop, or assign a shortcut.
+In profiles.json, a live profile uses `realtime:voxtral-mini-transcribe-realtime-3-1` for `asr_model`.
+Set `format_model` to `raw` to skip editing or an OpenRouter text model to rewrite.
+With verbose logging enabled, compare `stop_to_copy_ms` in the diagnostic log on similar clips.
 
 ### A complete example
 

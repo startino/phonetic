@@ -205,17 +205,19 @@ def audio_to_payload(audio: np.ndarray, sample_rate: int) -> tuple[str, str]:
 def transcribe(cfg: Config, audio: np.ndarray, sample_rate: int | None = None) -> str:
     """Send audio to OpenRouter for transcription.
 
-    When cfg.asr_model is blank, uses the legacy single multimodal call
+    When cfg.asr_model is blank, uses a single multimodal call
     (unchanged behavior). When set, runs the two-stage pipeline: ASR then
     formatting via cfg.format_model.
     """
+    if cfg.asr_model.startswith("realtime:"):
+        raise ValueError("A live profile needs an active stream")
     if cfg.asr_model:
         print(f"[transcribe] Two-stage pipeline: asr_model={cfg.asr_model!r} "
               f"format_model={cfg.format_model!r}")
         raw = _run_asr(cfg, audio, sample_rate)
-        return _run_format(cfg, raw)
+        return format_transcript(cfg, raw)
 
-    print("[transcribe] Legacy single-call pipeline (no asr_model)")
+    print("[transcribe] Single-call pipeline (no asr_model)")
     if sample_rate is None:
         sample_rate = cfg.sample_rate
     duration = audio.shape[0] / sample_rate
@@ -360,8 +362,10 @@ def _run_asr(cfg: Config, audio: np.ndarray, sample_rate: int | None = None) -> 
         return text
 
 
-def _run_format(cfg: Config, raw_transcript: str) -> str:
+def format_transcript(cfg: Config, raw_transcript: str) -> str:
     """Stage 2: format the raw transcript via cfg.format_model (text-only)."""
+    if cfg.format_model == "raw" or not raw_transcript.strip():
+        return raw_transcript.strip()
     print(f"[format] model={cfg.format_model!r} input_len={len(raw_transcript)}")
     payload = {
         "model": cfg.format_model,
@@ -386,5 +390,5 @@ def _run_format(cfg: Config, raw_transcript: str) -> str:
         )
         data = _parse_response(resp, "format")
         text = _chat_text(data, "format")
-        print(f"[format] Formatted ({len(text)} chars): {text[:200]!r}")
+        print(f"[format] Formatted ({len(text)} chars)")
         return text
