@@ -1,6 +1,6 @@
 [project]
 name = "phonetic"
-version = "1.0.2"
+version = "1.1.0"
 description = "Hotkey-based speech-to-text via multimodal LLM"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -12,6 +12,7 @@ dependencies = [
     "pyperclip; sys_platform != 'linux'",
     "python-dotenv",
     "httpx",
+    "websockets>=15",
     "pystray",
     "Pillow",
     "customtkinter",

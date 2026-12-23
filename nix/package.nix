@@ -19,7 +19,7 @@
 
 python312Packages.buildPythonApplication rec {
   pname = "phonetic";
-  version = "1.0.2";
+  version = "1.1.0";
 
   src = lib.cleanSource ../.;
   pyproject = true;
@@ -35,6 +35,7 @@ python312Packages.buildPythonApplication rec {
     customtkinter
     python-dotenv
     httpx
+    websockets
     pillow
     packaging
     tkinter
