@@ -113,12 +113,21 @@ assets/icon_tray_recording.png
 # === STATION MANAGED BEGIN — DO NOT EDIT ===
 # Auto-written by services/api/src/station/daemons/project_file_janitor.py
 # Edit at /admin/settings/gitignore — rewrites happen within ~2s of save.
-.station-evidence/
 .cursor/mcp.json
+.station-evidence/
 *.STATION_AUTO_MANAGED_DO_NOT_EDIT.md
 .mcp.json
 .agents/
+!/.agents/
+/.agents/*
+!/.agents/skills/
+!/.agents/agents/
+.codex/.agents-projection.lock
 .claude/
+!/.claude/
+/.claude/*
+!/.claude/skills/
+!/.claude/agents/
 .codex/config.toml
 .station/
 # === STATION MANAGED END ===
